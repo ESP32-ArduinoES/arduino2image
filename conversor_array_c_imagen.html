@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conversor de array C a imagen</title>
+<style>
+:root{color-scheme:dark;--bg:#10131a;--panel:#191f2a;--panel2:#202838;--text:#eef2f8;--muted:#a8b3c5;--accent:#69d2a3;--line:#354155}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(135deg,#10131a,#17202d);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:1150px;margin:auto;padding:28px 18px 48px}h1{font-size:clamp(1.7rem,4vw,2.5rem);margin:0 0 8px}p{color:var(--muted);margin:0 0 20px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,.9fr);gap:18px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;min-width:0}
+label{display:block;font-weight:650;margin:12px 0 6px}textarea,input,select,button{font:inherit}textarea,input,select{width:100%;border:1px solid var(--line);background:#0f141d;color:var(--text);border-radius:9px;padding:10px}textarea{min-height:290px;resize:vertical;font:13px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace}
+.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.row.three{grid-template-columns:repeat(3,minmax(0,1fr))}.hint{font-size:.86rem;color:var(--muted);margin-top:5px}.actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:16px}
+button,.filebtn{border:0;border-radius:9px;padding:10px 14px;background:var(--accent);color:#082116;font-weight:750;cursor:pointer}.secondary{background:var(--panel2);color:var(--text);border:1px solid var(--line)}button:hover,.filebtn:hover{filter:brightness(1.08)}input[type=file]{display:none}
+.preview{display:flex;align-items:center;justify-content:center;min-height:360px;background-color:#f7f7f7;background-image:linear-gradient(45deg,#ddd 25%,transparent 25%),linear-gradient(-45deg,#ddd 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#ddd 75%),linear-gradient(-45deg,transparent 75%,#ddd 75%);background-size:20px 20px;background-position:0 0,0 10px,10px -10px,-10px 0;border-radius:12px;overflow:auto;padding:12px}
+canvas{image-rendering:pixelated;max-width:100%;max-height:70vh;width:auto;height:auto;object-fit:contain}
+.status{margin-top:12px;padding:10px 12px;border-radius:9px;background:#111720;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}.status.error{color:#ffb6b6;border:1px solid #6f3434}.status.ok{color:#a7f3c9;border:1px solid #285a47}
+.small{font-size:.85rem;color:var(--muted)}.badge{display:inline-block;background:#263446;color:#c5d6e9;padding:3px 8px;border-radius:999px;font-size:.8rem;margin-left:6px}
+@media(max-width:850px){.layout{grid-template-columns:1fr}.preview{min-height:280px}}@media(max-width:520px){.row,.row.three{grid-template-columns:1fr}main{padding:18px 12px}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Conversor de array C a imagen <span class="badge">HTML + JavaScript</span></h1>
+  <p>Pega un array de bytes de Arduino/C/C++ (por ejemplo, un <code>const uint8_t img[] = {...}</code>) y expórtalo como PNG. Todo se procesa localmente en tu navegador.</p>
+  <div class="layout">
+    <section class="panel">
+      <label for="source">Código C / C++</label>
+      <textarea id="source" spellcheck="false" placeholder="const uint8_t img[] = {
+  0xFF, 0x00, 0xF8, ...
+};"></textarea>
+      <div class="actions">
+        <label class="filebtn" for="file">Abrir archivo .h / .c / .txt</label>
+        <input id="file" type="file" accept=".h,.hpp,.c,.cc,.cpp,.txt,.ino">
+        <button id="convert">Convertir a imagen</button>
+        <button id="example" class="secondary">Cargar ejemplo</button>
+      </div>
+      <div class="row">
+        <div><label for="format">Formato de píxel</label>
+          <select id="format">
+            <option value="rgb565le">RGB565 — byte bajo primero</option>
+            <option value="rgb565be">RGB565 — byte alto primero</option>
+            <option value="rgb332">RGB332 — 1 byte/píxel</option>
+            <option value="rgb888">RGB888 — 3 bytes/píxel (R,G,B)</option>
+            <option value="rgba8888">RGBA8888 — 4 bytes/píxel</option>
+            <option value="argb8888">ARGB8888 — 4 bytes/píxel</option>
+          </select>
+        </div>
+        <div><label for="arrayName">Nombre del array (opcional)</label><input id="arrayName" placeholder="img_playing_map"></div>
+      </div>
+      <div class="row three">
+        <div><label for="width">Ancho (px)</label><input id="width" type="number" min="1" value="100"></div>
+        <div><label for="height">Alto (px)</label><input id="height" type="number" min="1" value="100"></div>
+        <div><label for="scale">Escala de vista</label><select id="scale"><option value="1">1×</option><option value="2">2×</option><option value="3" selected>3×</option><option value="4">4×</option><option value="6">6×</option><option value="8">8×</option></select></div>
+      </div>
+      <label><input id="autoHeight" type="checkbox" checked style="width:auto;margin-right:6px">Calcular alto automáticamente a partir del número de bytes</label>
+      <div class="hint">El conversor elimina comentarios y declaraciones, y lee los números decimales o hexadecimales del inicializador del array. Si el archivo contiene varias variantes <code>#if</code>, pega solo la variante que quieras convertir.</div>
+    </section>
+    <section class="panel">
+      <h2 style="margin:0 0 12px">Vista previa</h2>
+      <div class="preview"><canvas id="canvas" width="100" height="100" aria-label="Vista previa de imagen"></canvas></div>
+      <div id="status" class="status">Pega un array y pulsa «Convertir a imagen».</div>
+      <div class="actions">
+        <button id="download">Descargar PNG</button>
+        <button id="clear" class="secondary">Limpiar</button>
+      </div>
+      <p class="small" style="margin:12px 0 0">RGB565 es habitual en imágenes de LVGL/TFT. Si los colores salen raros, prueba el orden de bytes alternativo. Para arrays de LVGL con cabecera propia, selecciona únicamente los bytes de píxel si el conversor detecta bytes de metadatos.</p>
+    </section>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let lastPixels = false;
+function stripComments(s){return s.replace(/\/\*[\s\S]*?\*\//g,' ').replace(/\/\/[^\n\r]*/g,' ');}
+function extractBytes(text){
+  let s=stripComments(text);
+  const preferred=$('arrayName').value.trim();
+  let start=-1,end=-1;
+  if(preferred){
+    const re=new RegExp('\\b'+preferred.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\b');
+    const m=re.exec(s); if(m) start=s.indexOf('{',m.index+m[0].length);
+  }
+  if(start<0){
+    const m=/=\s*\{/.exec(s);
+    if(m) start=s.indexOf('{',m.index);
+  }
+  if(start<0) start=s.indexOf('{');
+  if(start>=0){
+    let depth=0;
+    for(let i=start;i<s.length;i++){if(s[i]==='{')depth++;else if(s[i]==='}'){depth--;if(depth===0){end=i;break;}}}
+    if(end<0) throw new Error('No se encontró el cierre “}” del array.');
+    s=s.slice(start+1,end);
+  }
+  // Soporta valores 0xFF y decimales; los literales negativos se normalizan a byte.
+  const tokens=s.match(/(?<![A-Za-z0-9_$])(?:0[xX][0-9a-fA-F]+|\d+)(?![A-Za-z0-9_$])/g)||[];
+  if(!tokens.length) throw new Error('No se encontraron números. Pega el inicializador { 0xFF, 0x00, ... }.');
+  return tokens.map(t=>Number(t)).filter(n=>Number.isFinite(n)).map(n=>((n%256)+256)%256);
+}
+function rgb565(v){return [((v>>11)&31)*255/31,((v>>5)&63)*255/63,(v&31)*255/31].map(Math.round);}
+function convert(){
+  try{
+    const bytes=extractBytes($('source').value);
+    const fmt=$('format').value;
+    const bpp=fmt==='rgb332'?1:fmt==='rgb888'?3:fmt==='rgba8888'||fmt==='argb8888'?4:2;
+    const w=Math.max(1,Math.floor(Number($('width').value)||100));
+    const pixelsAvailable=Math.floor(bytes.length/bpp);
+    if(!pixelsAvailable) throw new Error('No hay suficientes bytes para formar un píxel.');
+    let h=Math.max(1,Math.floor(Number($('height').value)||100));
+    if($('autoHeight').checked) h=Math.max(1,Math.floor(pixelsAvailable/w));
+    const count=w*h;
+    if(count>pixelsAvailable) throw new Error(`Faltan bytes para ${w} × ${h} píxeles. Con estos datos caben ${Math.floor(pixelsAvailable/w)} filas de ${w} píxeles.`);
+    const c=$('canvas'),ctx=c.getContext('2d',{willReadFrequently:false});
+    c.width=w;c.height=h;
+    const img=ctx.createImageData(w,h),d=img.data;
+    for(let i=0;i<count;i++){
+      const p=i*bpp; let r=0,g=0,b=0,a=255;
+      if(fmt==='rgb565le'||fmt==='rgb565be'){
+        const v=fmt==='rgb565le'?(bytes[p]|(bytes[p+1]<<8)):((bytes[p]<<8)|bytes[p+1]);
+        [r,g,b]=rgb565(v);
+      }else if(fmt==='rgb332'){
+        const v=bytes[p];r=Math.round(((v>>5)&7)*255/7);g=Math.round(((v>>2)&7)*255/7);b=Math.round((v&3)*255/3);
+      }else if(fmt==='rgb888'){r=bytes[p];g=bytes[p+1];b=bytes[p+2];}
+      else if(fmt==='rgba8888'){r=bytes[p];g=bytes[p+1];b=bytes[p+2];a=bytes[p+3];}
+      else {a=bytes[p];r=bytes[p+1];g=bytes[p+2];b=bytes[p+3];}
+      const q=i*4;d[q]=r;d[q+1]=g;d[q+2]=b;d[q+3]=a;
+    }
+    ctx.putImageData(img,0,0);
+    const scale=Number($('scale').value)||3;
+    c.style.width=(w*scale)+'px';c.style.height=(h*scale)+'px';
+    lastPixels=true;
+    $('status').className='status ok';
+    $('status').textContent=`Conversión correcta.\nDimensiones: ${w} × ${h} px\nBytes leídos: ${bytes.length.toLocaleString('es-ES')}\nFormato: ${fmt.toUpperCase()}\nBytes usados: ${(count*bpp).toLocaleString('es-ES')}${bytes.length>count*bpp?`\nBytes restantes ignorados: ${bytes.length-count*bpp}`:''}`;
+  }catch(e){lastPixels=false;$('status').className='status error';$('status').textContent='Error: '+e.message;}
+}
+$('convert').addEventListener('click',convert);
+$('file').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;$('source').value=await f.text();$('arrayName').value='';$('status').textContent=`Archivo cargado: ${f.name}. Pulsa «Convertir a imagen».`;});
+$('download').addEventListener('click',()=>{if(!lastPixels){$('status').className='status error';$('status').textContent='Primero convierte un array válido.';return;}const a=document.createElement('a');a.download='imagen-convertida.png';a.href=$('canvas').toDataURL('image/png');a.click();});
+$('clear').addEventListener('click',()=>{$('source').value='';$('canvas').width=100;$('canvas').height=100;$('canvas').style.width='100px';$('canvas').style.height='100px';$('canvas').getContext('2d').clearRect(0,0,100,100);$('status').className='status';$('status').textContent='Pega un array y pulsa «Convertir a imagen».';lastPixels=false;});
+$('example').addEventListener('click',()=>{$('source').value='const uint8_t demo[] = {\\n  0x00, 0xF8, 0xE0, 0x07, 0x1F, 0x00, 0xFF, 0xFF\\n};';$('arrayName').value='demo';$('format').value='rgb565le';$('width').value=4;$('height').value=1;$('autoHeight').checked=false;convert();});
+$('scale').addEventListener('change',()=>{if(lastPixels){const s=Number($('scale').value)||3;$('canvas').style.width=($('canvas').width*s)+'px';$('canvas').style.height=($('canvas').height*s)+'px';}});
+</script>
+</body>
+</html>
